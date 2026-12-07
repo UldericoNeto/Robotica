@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!--
+  Arvore de comportamentos da missao logistica (BehaviorTree.CPP v3, abre no Groot).
+
+  Fluxo:
+    1. Espera o avaliador e a localizacao, inicia a prova (/challenge04/start).
+    2. PlanMission: consulta /challenge04/get_task, calcula a sequencia de menor
+       distancia que respeita as dependencias e envia submit_plan.
+    3. Laco principal (ReactiveFallback, reavaliado a cada tick):
+         a) Se chegou o evento DYNAMIC_CHANGE (estacao bloqueada), interrompe a
+            navegacao em curso, replaneja (novo submit_plan) e envia replan_ack.
+         b) Senao, executa a proxima tarefa do plano: navega ate a estacao
+            (Nav2 NavigateToPose), espera ARRIVED do avaliador e envia complete.
+         c) Sem tarefas pendentes, espera (o evento dinamico pode acrescentar T6/T7).
+    4. Termina quando o avaliador publica FINISHED.
+-->
+<root main_tree_to_execute="Mission">
+  <BehaviorTree ID="Mission">
+    <Sequence name="mission">
+      <WaitForSystem/>
+      <StartChallenge/>
+      <PlanMission/>
+      <ReactiveFallback name="until_finished">
+        <IsMissionFinished/>
+        <!-- ForceFailure faz o laco continuar: depois de replanejar ou concluir
+             uma tarefa, o proximo tick recomeca pela verificacao de replanejamento.
+             WaitForEvent fica sempre RUNNING, entao main_loop nunca termina sozinho;
+             quem encerra e IsMissionFinished. -->
+        <ReactiveFallback name="main_loop">
+          <ForceFailure>
+            <Sequence name="replan">
+              <IsReplanNeeded/>
+              <PlanMission/>
+            </Sequence>
+          </ForceFailure>
+          <ForceFailure>
+            <Sequence name="execute_next_task">
+              <GetNextTask task_id="{task_id}" station="{station}" x="{x}" y="{y}"/>
+              <RetryUntilSuccessful num_attempts="4">
+                <NavigateToStation station="{station}" x="{x}" y="{y}"/>
+              </RetryUntilSuccessful>
+              <CompleteTask task_id="{task_id}"/>
+            </Sequence>
+          </ForceFailure>
+          <WaitForEvent/>
+        </ReactiveFallback>
+      </ReactiveFallback>
+    </Sequence>
+  </BehaviorTree>
+
+  <!-- Modelos dos nos customizados (para o Groot) -->
+  <TreeNodesModel>
+    <Action ID="WaitForSystem"/>
+    <Action ID="StartChallenge"/>
+    <Action ID="PlanMission"/>
+    <Condition ID="IsMissionFinished"/>
+    <Condition ID="IsReplanNeeded"/>
+    <Action ID="GetNextTask">
+      <output_port name="task_id"/>
+      <output_port name="station"/>
+      <output_port name="x"/>
+      <output_port name="y"/>
+    </Action>
+    <Action ID="NavigateToStation">
+      <input_port name="station"/>
+      <input_port name="x"/>
+      <input_port name="y"/>
+    </Action>
+    <Action ID="CompleteTask">
+      <input_port name="task_id"/>
+    </Action>
+    <Action ID="WaitForEvent"/>
+  </TreeNodesModel>
+</root>

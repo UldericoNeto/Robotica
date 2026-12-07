@@ -1,0 +1,217 @@
+<?xml version="1.0"?>
+<!--
+  warehouse_bot: robo diferencial compacto para o galpao AWS small warehouse.
+  - Base 0.40 x 0.30 m, duas rodas motrizes + dois rodizios (caster) sem atrito.
+  - LiDAR 2D 360 graus com ruido gaussiano (sensor ruidoso, pratica de SLAM).
+  - Plugin diff_drive publica a odometria "ideal" em /odom_ideal SEM TF;
+    o no odom_noise degrada essa odometria (ruido no movimento/odometria)
+    e e quem publica /odom e a TF odom -> base_footprint.
+  - Os comandos de velocidade chegam ao plugin por /cmd_vel_actual, depois de
+    passarem pelo no cmd_vel_noise (ruido de atuacao).
+-->
+<robot name="warehouse_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===================== Parametros geometricos ===================== -->
+  <xacro:property name="base_length" value="0.40"/>
+  <xacro:property name="base_width" value="0.30"/>
+  <xacro:property name="base_height" value="0.12"/>
+  <xacro:property name="base_mass" value="6.0"/>
+  <xacro:property name="wheel_radius" value="0.05"/>
+  <xacro:property name="wheel_width" value="0.03"/>
+  <xacro:property name="wheel_separation" value="0.34"/>
+  <xacro:property name="wheel_mass" value="0.4"/>
+  <xacro:property name="caster_radius" value="0.025"/>
+  <xacro:property name="lidar_noise_std" value="0.03"/>
+
+  <!-- Inercias de solidos simples -->
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="cylinder_inertia" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ===================== Corpo ===================== -->
+  <link name="base_footprint"/>
+
+  <link name="base_link">
+    <visual>
+      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
+      <material name="orange"><color rgba="1.0 0.45 0.0 1.0"/></material>
+    </visual>
+    <collision>
+      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
+    </collision>
+    <xacro:box_inertia m="${base_mass}" x="${base_length}" y="${base_width}" z="${base_height}"/>
+  </link>
+
+  <!-- A base fica com o fundo a 0.025 m do chao (altura do rodizio) -->
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${base_height/2 + 0.025}"/>
+  </joint>
+
+  <!-- ===================== Rodas motrizes ===================== -->
+  <xacro:macro name="wheel" params="name y">
+    <link name="${name}_wheel">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="black"><color rgba="0.1 0.1 0.1 1.0"/></material>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <xacro:cylinder_inertia m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+    </link>
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_wheel"/>
+      <!-- centro da roda na altura do raio -->
+      <origin xyz="0 ${y} ${wheel_radius - (base_height/2 + 0.025)}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="${name}_wheel">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:wheel name="left" y="${wheel_separation/2}"/>
+  <xacro:wheel name="right" y="${-wheel_separation/2}"/>
+
+  <!-- ===================== Rodizios (sem atrito) ===================== -->
+  <xacro:macro name="caster" params="name x">
+    <link name="${name}_caster">
+      <visual><geometry><sphere radius="${caster_radius}"/></geometry></visual>
+      <collision><geometry><sphere radius="${caster_radius}"/></geometry></collision>
+      <inertial>
+        <mass value="0.1"/>
+        <inertia ixx="2.5e-5" ixy="0" ixz="0" iyy="2.5e-5" iyz="0" izz="2.5e-5"/>
+      </inertial>
+    </link>
+    <joint name="${name}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_caster"/>
+      <!-- 2 mm acima do chao: o peso fica nas rodas motrizes (tracao) -->
+      <origin xyz="${x} 0 ${caster_radius + 0.002 - (base_height/2 + 0.025)}"/>
+    </joint>
+    <gazebo reference="${name}_caster">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:caster name="front" x="${base_length/2 - 0.04}"/>
+  <xacro:caster name="rear" x="${-base_length/2 + 0.04}"/>
+
+  <!-- ===================== LiDAR 2D ===================== -->
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="0.04" length="0.05"/></geometry>
+      <material name="dark"><color rgba="0.2 0.2 0.2 1.0"/></material>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.04" length="0.05"/></geometry>
+    </collision>
+    <xacro:cylinder_inertia m="0.2" r="0.04" h="0.05"/>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0.05 0 ${base_height/2 + 0.10}"/>
+  </joint>
+
+  <!-- Mastro do LiDAR: plano de varredura 10 cm acima do topo da base,
+       evitando leituras do proprio corpo do robo -->
+  <link name="lidar_mast">
+    <visual>
+      <origin xyz="0 0 0.0375"/>
+      <geometry><cylinder radius="0.015" length="0.075"/></geometry>
+      <material name="dark"><color rgba="0.2 0.2 0.2 1.0"/></material>
+    </visual>
+    <inertial>
+      <mass value="0.05"/>
+      <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+    </inertial>
+  </link>
+  <joint name="lidar_mast_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_mast"/>
+    <origin xyz="0.05 0 ${base_height/2}"/>
+  </joint>
+
+  <gazebo reference="base_link">
+    <material>Gazebo/Orange</material>
+  </gazebo>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="ray">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>10</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1.0</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.30</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <!-- Ruido gaussiano consideravel nas medidas de distancia -->
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>${lidar_noise_std}</stddev>
+        </noise>
+      </ray>
+      <plugin name="lidar_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <remapping>~/out:=scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>lidar_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== Acionamento diferencial ===================== -->
+  <gazebo>
+    <plugin name="diff_drive" filename="libgazebo_ros_diff_drive.so">
+      <ros>
+        <remapping>cmd_vel:=cmd_vel_actual</remapping>
+        <remapping>odom:=odom_ideal</remapping>
+      </ros>
+      <update_rate>50</update_rate>
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>${wheel_separation}</wheel_separation>
+      <wheel_diameter>${2*wheel_radius}</wheel_diameter>
+      <max_wheel_torque>20</max_wheel_torque>
+      <max_wheel_acceleration>2.0</max_wheel_acceleration>
+      <publish_odom>true</publish_odom>
+      <!-- TF odom->base_footprint e publicada pelo no odom_noise -->
+      <publish_odom_tf>false</publish_odom_tf>
+      <publish_wheel_tf>true</publish_wheel_tf>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+    </plugin>
+  </gazebo>
+
+</robot>
