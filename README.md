@@ -2,7 +2,6 @@
 
 Um robô diferencial autônomo executa a missão logística da Prova 04 (`warehouse_task_challenge`) no ambiente **AWS Small Warehouse**. O sistema combina **Nav2** para navegação autônoma, **AMCL** para localização sobre um mapa gerado por **SLAM** e uma **árvore de comportamentos** (*BehaviorTree.CPP v3*) para planejamento e replanejamento de tarefas — operando sob ruído no LiDAR, na odometria e nos motores.
 
-> **Vídeo de execução bem-sucedida:** *(inserir link)*  
 > **Guia técnico e de apresentação:** consulte **[docs/GUIA_APRESENTACAO.md](docs/GUIA_APRESENTACAO.md)** para detalhes do funcionamento interno, trechos-chave de código e divisão da apresentação.
 
 ---
@@ -213,11 +212,11 @@ Sequence
 
 ## Contribuições da Equipe
 
-Consulte **[DIVISAO_E_CONTRIBUICOES.md](DIVISAO_E_CONTRIBUICOES.md)** para o detalhamento das responsabilidades individuais e das atividades realizadas em conjunto.
+Responsabilidades individuais e das atividades realizadas em conjunto.
 
 | Integrante | Responsabilidade principal |
 | :--- | :--- |
-| Davison Tavares Da Silva | Parte 1 — Robô, ruído e mapa |
-| Ulderico Queiroz Neto | Parte 2 — Localização e navegação |
-| Guilherme Augusto De Oliveira | Parte 3 — Planejamento de tarefas com Behavior Tree |
+| Davison Tavares Da Silva | Robô, ruído e mapa |
+| Ulderico Queiroz Neto | Localização e navegação |
+| Guilherme Augusto De Oliveira | Planejamento de tarefas com Behavior Tree |
 | Todos os integrantes | Demais pontos e etapas desenvolvidos em conjunto |
